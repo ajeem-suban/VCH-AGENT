@@ -1,6 +1,7 @@
 """Offline tests for the VCH command-line interface."""
 
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -48,6 +49,17 @@ class CommandLineTests(unittest.TestCase):
                 self.assertEqual(main(["trends", "report", "--format", "json"]), 0)
             self.assertIn('"posts": []', output.getvalue())
         self.assertEqual(main(["trends", "report", "--hours", "0"]), 1)
+
+    def test_dataset_status_and_csv_export_are_offline(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch("vch.cli.load_database_path", return_value=Path(directory) / "vch.sqlite3"):
+            status_output = io.StringIO()
+            csv_output = io.StringIO()
+            with redirect_stdout(status_output):
+                self.assertEqual(main(["dataset", "status", "--horizon", "24"]), 0)
+            with redirect_stdout(csv_output):
+                self.assertEqual(main(["dataset", "export", "--horizon", "24", "--format", "csv"]), 0)
+        self.assertEqual(json.loads(status_output.getvalue())["eligible_examples"], 0)
+        self.assertTrue(csv_output.getvalue().startswith("schema_version,content_id,"))
     def test_reddit_harvest_persists_candidates_and_reports_result(self) -> None:
         settings = RedditSettings("client", "secret", "VCH test", ("python",))
         result = RedditHarvestResult(candidates=[candidate()], skipped_count=2)

@@ -5,6 +5,7 @@ import json
 import sqlite3
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from .config import (
     ConfigurationError,
@@ -14,6 +15,7 @@ from .config import (
     load_youtube_settings,
 )
 from .database import VchDatabase
+from .dataset import build_dataset, export_csv, export_json
 from .local_llm import LlamaCppFeatureExtractor, LocalLlmUnavailableError
 from .reddit import RedditHarvestError, RedditHarvester, RedditMetricCollector
 from .service import FeatureExtractionService, OutcomeService, evaluation_summary, initial_metric_snapshot
@@ -44,6 +46,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _collect_trends()
     if arguments.command == "trends" and arguments.trend_command == "report":
         return _report_trends(arguments.hours, arguments.format)
+    if arguments.command == "dataset" and arguments.dataset_command == "status":
+        return _dataset_status(arguments.horizon)
+    if arguments.command == "dataset" and arguments.dataset_command == "export":
+        return _dataset_export(arguments.horizon, arguments.format, arguments.output)
     parser.print_help()
     return 2
 
@@ -71,6 +77,14 @@ def _build_parser() -> argparse.ArgumentParser:
     report = trend_commands.add_parser("report", help="report stored trend evidence")
     report.add_argument("--hours", type=int, default=48, help="analysis window in hours")
     report.add_argument("--format", choices=("text", "json"), default="text", help="report format")
+    dataset = commands.add_parser("dataset", help="assemble leakage-safe examples from recorded evidence")
+    dataset_commands = dataset.add_subparsers(dest="dataset_command")
+    dataset_status = dataset_commands.add_parser("status", help="show dataset eligibility and exclusions")
+    dataset_status.add_argument("--horizon", type=int, default=24, help="outcome horizon in hours")
+    dataset_export = dataset_commands.add_parser("export", help="export deterministic dataset rows")
+    dataset_export.add_argument("--horizon", type=int, default=24, help="outcome horizon in hours")
+    dataset_export.add_argument("--format", choices=("json", "csv"), default="json", help="export format")
+    dataset_export.add_argument("--output", help="optional destination file; defaults to standard output")
     return parser
 
 
@@ -228,4 +242,32 @@ def _report_trends(hours: int, output_format: str) -> int:
         print(f"Trend report at {report['generated_at']} over {hours}h")
         for post in report["posts"]:
             print(f"- {post['platform']}:{post['external_id']} observations={post['observation_count']} limitations={','.join(post['limitations']) or 'none'}")
+    return 0
+
+
+def _dataset_status(horizon_hours: int) -> int:
+    try:
+        database = VchDatabase(load_database_path())
+        database.initialize()
+        result = build_dataset(database, horizon_hours)
+    except (sqlite3.Error, OSError, ValueError) as error:
+        print(f"Dataset status failed: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(result.status(), sort_keys=True))
+    return 0
+
+
+def _dataset_export(horizon_hours: int, output_format: str, output_path: str | None) -> int:
+    try:
+        database = VchDatabase(load_database_path())
+        database.initialize()
+        result = build_dataset(database, horizon_hours)
+        document = export_json(result) if output_format == "json" else export_csv(result)
+        if output_path:
+            Path(output_path).write_text(document, encoding="utf-8", newline="")
+        else:
+            print(document, end="")
+    except (sqlite3.Error, OSError, ValueError) as error:
+        print(f"Dataset export failed: {error}", file=sys.stderr)
+        return 1
     return 0

@@ -233,6 +233,24 @@ class VchDatabase:
             )
         return len(items)
 
+    def list_feature_records(self, content_id: int) -> list[StoredFeatureRecord]:
+        """Return immutable feature extractions for one content record in time order."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM semantic_features WHERE content_id = ? ORDER BY extracted_at, id",
+                (content_id,),
+            ).fetchall()
+        return [
+            StoredFeatureRecord(
+                id=row["id"],
+                content_id=row["content_id"],
+                extracted_at=_parse_time(row["extracted_at"]),
+                extractor_version=row["extractor_version"],
+                features=SemanticFeatures.model_validate_json(row["features_json"]),
+            )
+            for row in rows
+        ]
+
     def store_metric_snapshot(self, snapshot: MetricSnapshot) -> MetricSnapshot:
         """Append an observation. Existing observations are never changed."""
         data = snapshot.model_dump()

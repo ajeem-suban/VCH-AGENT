@@ -236,6 +236,22 @@ Run the application with:
 python -m vch
 ```
 
+## Optional dashboard
+
+The command-line interface works without Gradio. To install the optional local
+dashboard, install the UI extra in the same virtual environment:
+
+```powershell
+pip install -e ".[ui]"
+vch-dashboard
+```
+
+The dashboard does not collect, scan, or run local inference at launch. Its
+operation buttons explicitly invoke the existing CLI workflows using the same
+`.env` configuration and SQLite database. It displays saved outcome coverage,
+post and topic trend evidence, traceable report JSON, and safe operation errors.
+Only one dashboard operation runs at a time to avoid competing SQLite writers.
+
 ---
 
 ## Testing
@@ -327,3 +343,25 @@ change is omitted for a zero baseline. Topic grouping uses the existing
 community/channel metadata and calls activity “increasing” only when at least
 two independently comparable posts increase; otherwise it reports insufficient
 evidence. Missed cycles and two-observation comparisons remain limitations.
+
+## Dataset readiness
+
+Slice 8 assembles reproducible examples from immutable T0 snapshots, semantic
+feature records, and completed observed outcomes. It does not train, rank, or
+claim the suitability of a prediction model. Rows are included only when the
+selected feature extraction was available at or before the T0 observation and
+the linked outcome observation is later. Pending, failed, unavailable, missing,
+and incomparable records are excluded with explicit reasons rather than being
+converted to zero labels.
+
+```powershell
+python -m vch dataset status --horizon 24
+python -m vch dataset export --horizon 24 --format json
+python -m vch dataset export --horizon 72 --format csv --output data/dataset-72h.csv
+```
+
+Exports use schema version `vch-dataset-v1`. JSON contains the status, rows,
+timestamps, feature/snapshot references, source identity, and outcome growth.
+CSV uses a stable flattened schema with `feature_*`, `baseline_*`, and
+`growth_*` columns. Exports are deterministic for unchanged database records
+and run entirely offline without loading the local LLM.

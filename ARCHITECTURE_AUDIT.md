@@ -75,6 +75,16 @@ of the same content and reports missing metrics or insufficient observations
 instead of estimating values. Topic grouping is limited to existing
 community/channel metadata.
 
+## Slice 8: dataset assembly
+
+Dataset assembly is read-only and joins only existing content, feature,
+snapshot, and outcome records. A row requires a matching content/platform
+identity, a T0 observed baseline, a feature record extracted no later than that
+baseline, and an observed later follow-up with comparable growth. This preserves
+the distinction between prediction-time inputs and later labels. Excluded rows
+are counted by reason; Slice 8 does not train a model or claim training
+suitability.
+
 The initial Reddit scan path now persists source content before local semantic-feature extraction. This preserves the T0 input even if an individual local LLM response is invalid.
 
 ## Risks
