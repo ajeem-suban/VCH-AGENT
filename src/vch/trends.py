@@ -50,18 +50,23 @@ def trend_report(database: VchDatabase, window_hours: int, now: datetime | None 
     topics: dict[str, dict[str, object]] = {}
     for post in posts:
         topic = str(post["topic"] or "unclassified")
-        summary = topics.setdefault(topic, {"topic": topic, "tracked_posts": 0, "comparable_posts": 0, "increasing_posts": 0, "decreasing_posts": 0, "stable_posts": 0})
+        summary = topics.setdefault(topic, {"topic": topic, "tracked_posts": 0, "comparable_posts": 0, "metric_evidence": {}})
         summary["tracked_posts"] = int(summary["tracked_posts"]) + 1
         available = [item for item in post["comparisons"] if item.get("available")]
         if not available:
             continue
         summary["comparable_posts"] = int(summary["comparable_posts"]) + 1
-        direction = int(available[0]["absolute_change"] > 0) - int(available[0]["absolute_change"] < 0)
-        key = "increasing_posts" if direction > 0 else "decreasing_posts" if direction < 0 else "stable_posts"
-        summary[key] = int(summary[key]) + 1
+        for comparison in available:
+            metric = str(comparison["metric"])
+            evidence = summary["metric_evidence"].setdefault(metric, [])
+            evidence.append({"content_id": post["content_id"], "absolute_change": comparison["absolute_change"], "elapsed_hours": comparison["elapsed_hours"]})
     for summary in topics.values():
-        comparable, increasing = int(summary["comparable_posts"]), int(summary["increasing_posts"])
-        summary["assessment"] = "increasing activity observed" if comparable >= 2 and increasing >= 2 else "insufficient evidence"
+        for metric, evidence in summary["metric_evidence"].items():
+            changes = [item["absolute_change"] for item in evidence]
+            intervals = [item["elapsed_hours"] for item in evidence]
+            summary["metric_evidence"][metric] = {"post_count": len(evidence), "increasing_posts": sum(change > 0 for change in changes), "decreasing_posts": sum(change < 0 for change in changes), "stable_posts": sum(change == 0 for change in changes), "interval_hours": {"min": min(intervals), "max": max(intervals)}, "interval_consistent": min(intervals) == max(intervals)}
+        supported = [item for item in summary["metric_evidence"].values() if item["post_count"] >= 2 and item["increasing_posts"] >= 2 and item["interval_consistent"]]
+        summary["assessment"] = "increasing activity observed" if supported else "insufficient evidence"
     return {"generated_at": timestamp.isoformat(), "window_hours": window_hours, "posts": posts, "topics": list(topics.values()), "limitations": ["Observations are VCH collection-time measurements; no provider historical totals are inferred."]}
 
 
@@ -99,5 +104,14 @@ class TrendCollectionService:
                 else:
                     collected += 1
             except Exception:
+                self._database.store_metric_snapshot(MetricSnapshot(
+                    content_id=content_id,
+                    platform=Platform.REDDIT,
+                    observed_at=now,
+                    collector_version="trend-service-v1",
+                    status=CollectionStatus.FAILED,
+                    error_message="collection_error",
+                    role="follow_up",
+                ))
                 failed += 1
         return CycleResult(collected, skipped, failed)

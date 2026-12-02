@@ -298,12 +298,19 @@ VCH records its own timestamped observations; Reddit and the public YouTube
 Atom feed do not supply defensible historical engagement time series. A current
 provider total is therefore stored as a new observation, never backfilled.
 
-Run one collection cycle (schedule this exact command every 12 hours with
-Windows Task Scheduler; VCH itself does not run a background scheduler):
+Run one collection cycle:
 
 ```powershell
 python -m vch trends collect
 ```
+
+For Windows Task Scheduler, create a task with a 12-hour trigger. Set
+**Program/script** to the absolute path reported by
+`(Get-Command python).Source`, set **Add arguments** to
+`-m vch trends collect`, and set **Start in** to
+`C:\Users\ajeem\VCH-AGENT`. Keep the project `.env` in that working directory
+or configure equivalent environment variables in the task. VCH does not run a
+background scheduler and cannot confirm that an external task executed.
 
 Generate an evidence report from stored observations:
 
@@ -312,7 +319,10 @@ python -m vch trends report --hours 48
 python -m vch trends report --hours 48 --format json
 ```
 
-Reports compare only same-post metrics with ordered timestamps. Percentage
+Reports compare only same-post metrics with ordered timestamps. Topic evidence
+is grouped by metric and includes the observed interval range; unlike metrics
+are never combined into one increase claim. An increasing-activity conclusion
+also requires the supporting posts to have the same observed interval. Percentage
 change is omitted for a zero baseline. Topic grouping uses the existing
 community/channel metadata and calls activity “increasing” only when at least
 two independently comparable posts increase; otherwise it reports insufficient
